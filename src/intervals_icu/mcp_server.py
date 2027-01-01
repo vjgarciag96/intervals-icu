@@ -118,7 +118,9 @@ def delete_workout(event_id: str) -> dict[str, str]:
     return {"deleted": event_id}
 
 
-UPLOAD_BATCH = 25  # files per upload_activities call, so one call stays well inside client timeouts
+# Per upload_activities call, so one call stays well inside MCP clients' timeouts.
+UPLOAD_BATCH = 25  # files
+UPLOAD_BUDGET = 45.0  # seconds
 
 
 @mcp.tool(annotations=WRITE)
@@ -135,13 +137,14 @@ def upload_activity(
 @mcp.tool(annotations=WRITE, description=(
     "Upload many recorded activity files from this machine, e.g. history exported from a device "
     "platform. paths are local files or folders; folders are searched for .fit, .tcx, .gpx, .gz "
-    f"and .zip files. Each call uploads at most {UPLOAD_BATCH} files, one at a time, and returns a "
+    f"and .zip files. Each call uploads at most {UPLOAD_BATCH} files, one at a time, for up to about "
+    f"{UPLOAD_BUDGET:.0f} seconds, and returns a "
     "result per file (created, already uploaded, or error) plus `remaining`: the paths not tried "
     "yet. Call again with `remaining` until it is empty. Files Intervals.icu already has are "
     "reported with created false and never duplicated, so repeating a call is safe."
 ))
 def upload_activities(paths: list[str]) -> dict[str, Any]:
-    return client().upload_activities(paths, limit=UPLOAD_BATCH)
+    return client().upload_activities(paths, limit=UPLOAD_BATCH, time_budget=UPLOAD_BUDGET)
 
 
 def main() -> None:

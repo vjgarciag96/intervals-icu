@@ -279,3 +279,31 @@ def test_cli_upload_passes_activity_options_for_a_single_file(tmp_path):
 
     assert api.requests[0].url.params["name"] == "Long run"
     assert results[0]["activity_ids"] == ["i1"]
+
+
+@pytest.mark.parametrize("options", [{"limit": 0}, {"limit": -1}, {"time_budget": 5}])
+def test_upload_activities_rejects_limits_that_would_never_progress(tmp_path, options):
+    client, api = make_client({})
+    fit_file(tmp_path)
+    with pytest.raises(ValueError):
+        client.upload_activities([tmp_path], **options)
+    assert api.requests == []
+
+
+def test_upload_activities_stops_starting_files_when_the_time_budget_runs_low(tmp_path, monkeypatch):
+    timeouts = []
+
+    def api(request):
+        timeouts.append(request.extensions["timeout"]["read"])
+        return httpx.Response(201, json={"activities": [{"id": "i1"}]})
+    client = IntervalsClient("secret", transport=httpx.MockTransport(api))
+    for name in ["a.fit", "b.fit", "c.fit"]:
+        fit_file(tmp_path, name)
+    now = iter([0.0, 0.0, 30.0, 50.0])  # start, then before each file
+    monkeypatch.setattr("intervals_icu.client.time.monotonic", lambda: next(now))
+
+    batch = client.upload_activities([tmp_path], time_budget=60)
+
+    assert timeouts == [60.0, 30.0]  # each request cut to the time left
+    assert [r["file"] for r in batch["results"]] == [str(tmp_path / "a.fit"), str(tmp_path / "b.fit")]
+    assert batch["remaining"] == [str(tmp_path / "c.fit")]  # only 10s left: not started
