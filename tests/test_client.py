@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from intervals_icu import IntervalsClient, IntervalsError
-from intervals_icu.cli import build_parser, run
+from intervals_icu.cli import build_parser, main, run
 
 
 class FakeApi:
@@ -128,3 +128,64 @@ def test_cli_create_routes_to_client():
 
     assert run(args, client) == {"id": 7}
     assert json.loads(api.requests[0].content)["description"] == "- 40m Z2"
+
+
+UPLOAD = ("POST", "/api/v1/athlete/0/activities")
+
+
+def fit_file(tmp_path, name="run.fit", content=b"FITDATA"):
+    path = tmp_path / name
+    path.write_bytes(content)
+    return path
+
+
+def test_upload_sends_file_as_multipart_with_options(tmp_path):
+    client, api = make_client({UPLOAD: (201, {"id": "u1", "activities": [{"id": "i9"}]})})
+
+    result = client.upload_activity(fit_file(tmp_path), name="Long run", external_id="coros-1")
+
+    request = api.requests[0]
+    assert request.headers["content-type"].startswith("multipart/form-data")
+    assert b'filename="run.fit"' in request.content and b"FITDATA" in request.content
+    assert request.url.params["name"] == "Long run"
+    assert request.url.params["external_id"] == "coros-1"
+    assert "description" not in request.url.params
+    assert result == {"file": str(tmp_path / "run.fit"), "created": True, "activity_ids": ["i9"]}
+
+
+def test_upload_of_known_file_reports_not_created(tmp_path):
+    client, _ = make_client({UPLOAD: (200, {"id": "u1", "activities": [{"id": "i9"}]})})
+
+    assert client.upload_activity(fit_file(tmp_path))["created"] is False
+
+
+def test_upload_of_missing_file_fails_without_calling_api(tmp_path):
+    client, api = make_client({})
+    with pytest.raises(IntervalsError, match="No such file"):
+        client.upload_activity(tmp_path / "nope.fit")
+    assert api.requests == []
+
+
+def test_cli_upload_keeps_going_past_a_failed_file(tmp_path):
+    client, api = make_client({UPLOAD: (201, {"activities": [{"id": "i1"}]})})
+    good = fit_file(tmp_path)
+    args = build_parser().parse_args(["upload", str(tmp_path / "missing.fit"), str(good)])
+
+    results = run(args, client)
+
+    assert "No such file" in results[0]["error"]
+    assert results[1]["activity_ids"] == ["i1"]
+    assert len(api.requests) == 1
+
+
+def test_cli_upload_refuses_per_activity_options_for_several_files(tmp_path):
+    client, api = make_client({})
+    args = build_parser().parse_args(["upload", "a.fit", "b.fit", "--name", "x"])
+    with pytest.raises(IntervalsError, match="single file"):
+        run(args, client)
+    assert api.requests == []
+
+
+def test_cli_upload_exits_with_failure_when_a_file_fails(tmp_path, monkeypatch):
+    monkeypatch.setenv("INTERVALS_API_KEY", "secret")
+    assert main(["upload", str(tmp_path / "missing.fit")]) == 1

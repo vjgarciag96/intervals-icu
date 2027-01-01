@@ -45,6 +45,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("delete", help="delete a planned workout")
     p.add_argument("id")
+
+    p = sub.add_parser("upload", help="upload recorded activity files (.fit, .tcx, .gpx, or .zip/.gz of one)",
+                       description="Upload activity files. Files Intervals.icu already has are skipped "
+                                   "(created: false), so re-running after a failure is safe.")
+    p.add_argument("files", nargs="+", metavar="FILE")
+    p.add_argument("--name", help="activity name (single file only)")
+    p.add_argument("--description", help="activity description (single file only)")
+    p.add_argument("--external-id", help="ID on the system it came from (single file only)")
     return parser
 
 
@@ -70,7 +78,28 @@ def run(args: argparse.Namespace, client: IntervalsClient) -> object:
         case "delete":
             client.delete_workout(args.id)
             return {"deleted": args.id}
+        case "upload":
+            return _upload(args, client)
     raise AssertionError(args.command)
+
+
+def _upload(args: argparse.Namespace, client: IntervalsClient) -> list[dict[str, object]]:
+    """Upload each file in turn. One bad file doesn't stop the rest: its result carries
+    `error` instead, and progress goes to stderr so long batches show where they are."""
+    if len(args.files) > 1 and (args.name or args.description or args.external_id):
+        raise IntervalsError("--name, --description and --external-id apply to a single file.")
+    results: list[dict[str, object]] = []
+    for n, path in enumerate(args.files, 1):
+        try:
+            result = client.upload_activity(path, name=args.name, description=args.description,
+                                             external_id=args.external_id)
+            status = "created" if result["created"] else "already uploaded"
+        except IntervalsError as e:
+            result = {"file": path, "error": str(e)}
+            status = f"error: {e}"
+        print(f"[{n}/{len(args.files)}] {path}: {status}", file=sys.stderr)
+        results.append(result)
+    return results
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -83,7 +112,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     json.dump(result, sys.stdout, indent=2, ensure_ascii=False)
     print()
-    return 0
+    failed = args.command == "upload" and any("error" in r for r in result)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

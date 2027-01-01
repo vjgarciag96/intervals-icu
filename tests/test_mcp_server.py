@@ -10,7 +10,7 @@ def list_tools():
 def test_exposes_every_operation():
     assert set(list_tools()) == {
         "get_activities", "get_activity", "get_fitness", "get_calendar",
-        "create_workout", "update_workout", "delete_workout",
+        "create_workout", "update_workout", "delete_workout", "upload_activity",
     }
 
 

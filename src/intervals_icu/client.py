@@ -14,11 +14,15 @@ from __future__ import annotations
 
 import os
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
 
 BASE_URL = "https://intervals.icu/api/v1"
+
+# Seconds; Intervals.icu parses the file before answering, which can take a while.
+UPLOAD_TIMEOUT = 120.0
 
 # Sport types Intervals.icu accepts for planned workouts (subset that matters here).
 SPORTS = ("Run", "Ride", "Swim", "WeightTraining", "Walk", "Hike", "VirtualRide", "VirtualRun", "Workout")
@@ -84,10 +88,14 @@ class IntervalsClient:
 
     # -- plumbing -----------------------------------------------------------
 
-    def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+    def _send(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         resp = self._http.request(method, path, **kwargs)
         if resp.status_code >= 400:
             raise IntervalsError(f"{method} {path} → {resp.status_code}: {resp.text[:300]}")
+        return resp
+
+    def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+        resp = self._send(method, path, **kwargs)
         if not resp.content:
             return None
         return resp.json()
@@ -145,6 +153,37 @@ class IntervalsClient:
         return [_pick(e, EVENT_FIELDS) for e in data]
 
     # -- writing ------------------------------------------------------------
+
+    def upload_activity(
+        self,
+        path: str | Path,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        external_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Upload a recorded activity file (.fit, .tcx, .gpx, or a .zip/.gz of one).
+
+        Intervals.icu de-dupes by a hash of the file, so uploading the same file twice
+        is safe: `created` is False and no new activity appears. A multisport file
+        becomes several activities, hence a list of ids.
+        """
+        path = Path(path)
+        if not path.is_file():
+            raise IntervalsError(f"No such file: {path}")
+        params = {k: v for k, v in (("name", name), ("description", description),
+                                    ("external_id", external_id)) if v is not None}
+        with path.open("rb") as f:
+            resp = self._send(
+                "POST", f"{self._athlete}/activities",
+                params=params, files={"file": (path.name, f)}, timeout=UPLOAD_TIMEOUT,
+            )
+        data = resp.json() if resp.content else {}
+        return {
+            "file": str(path),
+            "created": resp.status_code == 201,
+            "activity_ids": [a["id"] for a in data.get("activities") or [] if a.get("id")],
+        }
 
     def create_workout(
         self, day: date | str, sport: str, name: str, description: str
