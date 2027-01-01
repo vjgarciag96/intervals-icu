@@ -3,7 +3,7 @@
   "name": "io.github.vjgarciag96/intervals-icu",
   "title": "Intervals.icu",
   "description": "Read training and plan workouts on Intervals.icu, synced to COROS, Garmin and other watches.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "repository": {
     "url": "https://github.com/vjgarciag96/intervals-icu",
     "source": "github"
@@ -12,7 +12,7 @@
     {
       "registryType": "pypi",
       "identifier": "intervals-icu-tools",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "transport": {
         "type": "stdio"
       },
