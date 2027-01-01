@@ -118,6 +118,17 @@ def delete_workout(event_id: str) -> dict[str, str]:
     return {"deleted": event_id}
 
 
+@mcp.tool(annotations=WRITE)
+def upload_activity(
+    path: str, name: str | None = None, description: str | None = None
+) -> dict[str, Any]:
+    """Upload a recorded activity file from this machine (.fit, .tcx, .gpx, or a .zip/.gz of one),
+    e.g. history exported from a device platform. path is a local file path.
+    created is false when Intervals.icu already had the file; activity_ids lists what it holds
+    (several for a multisport file). For many files, suggest the `intervals upload` CLI instead."""
+    return client().upload_activity(path, name=name, description=description)
+
+
 def main() -> None:
     mcp.run()
 
