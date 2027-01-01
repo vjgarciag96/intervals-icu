@@ -66,3 +66,7 @@ claude mcp add intervals --env INTERVALS_API_KEY=$INTERVALS_API_KEY -- "$PWD/.ve
 ```bash
 .venv/bin/pytest
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE).

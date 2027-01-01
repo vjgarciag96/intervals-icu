@@ -2,6 +2,8 @@
 name = "intervals-icu"
 version = "0.1.0"
 description = "Read training data from and plan workouts on Intervals.icu (synced to your watch via its COROS, Garmin, Suunto, Wahoo… connection), as a library, CLI and MCP server."
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["httpx>=0.27"]
 
