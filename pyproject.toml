@@ -1,6 +1,6 @@
 [project]
 name = "intervals-icu-tools"
-version = "0.1.0"
+version = "0.2.0"
 description = "Read your training and plan workouts on Intervals.icu (and your COROS, Garmin, Suunto, Wahoo… watch) from any AI assistant: MCP server, CLI and Python library."
 readme = "README.md"
 license = "MIT"
