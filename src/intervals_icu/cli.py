@@ -7,7 +7,7 @@ import json
 import sys
 from datetime import timedelta
 
-from intervals_icu.client import SPORTS, IntervalsClient, IntervalsError, today
+from intervals_icu.client import SPORTS, IntervalsClient, IntervalsError, activity_files, today
 
 
 def _add_range(p: argparse.ArgumentParser, back: int, ahead: int) -> None:
@@ -46,10 +46,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("delete", help="delete a planned workout")
     p.add_argument("id")
 
-    p = sub.add_parser("upload", help="upload recorded activity files (.fit, .tcx, .gpx, or .zip/.gz of one)",
-                       description="Upload activity files. Files Intervals.icu already has are skipped "
-                                   "(created: false), so re-running after a failure is safe.")
-    p.add_argument("files", nargs="+", metavar="FILE")
+    p = sub.add_parser("upload", help="upload recorded activity files (.fit, .tcx, .gpx, .gz, .zip)",
+                       description="Upload activity files, one request each; folders are searched for "
+                                   "them. Files Intervals.icu already has are skipped (created: false), "
+                                   "so re-running after a failure is safe.")
+    p.add_argument("files", nargs="+", metavar="PATH", help="activity file or folder")
     p.add_argument("--name", help="activity name (single file only)")
     p.add_argument("--description", help="activity description (single file only)")
     p.add_argument("--external-id", help="ID on the system it came from (single file only)")
@@ -84,22 +85,21 @@ def run(args: argparse.Namespace, client: IntervalsClient) -> object:
 
 
 def _upload(args: argparse.Namespace, client: IntervalsClient) -> list[dict[str, object]]:
-    """Upload each file in turn. One bad file doesn't stop the rest: its result carries
-    `error` instead, and progress goes to stderr so long batches show where they are."""
-    if len(args.files) > 1 and (args.name or args.description or args.external_id):
+    """Progress goes to stderr so long batches show where they are; results to stdout."""
+    def progress(n: int, total: int, result: dict[str, object]) -> None:
+        status = f"error: {result['error']}" if "error" in result else (
+            "created" if result["created"] else "already uploaded")
+        print(f"[{n}/{total}] {result['file']}: {status}", file=sys.stderr)
+
+    options = {"name": args.name, "description": args.description, "external_id": args.external_id}
+    if not any(options.values()):
+        return client.upload_activities(args.files, on_result=progress)["results"]
+    files = activity_files(args.files)
+    if len(files) != 1:
         raise IntervalsError("--name, --description and --external-id apply to a single file.")
-    results: list[dict[str, object]] = []
-    for n, path in enumerate(args.files, 1):
-        try:
-            result = client.upload_activity(path, name=args.name, description=args.description,
-                                             external_id=args.external_id)
-            status = "created" if result["created"] else "already uploaded"
-        except IntervalsError as e:
-            result = {"file": path, "error": str(e)}
-            status = f"error: {e}"
-        print(f"[{n}/{len(args.files)}] {path}: {status}", file=sys.stderr)
-        results.append(result)
-    return results
+    result = client.upload_activity(files[0], **options)
+    progress(1, 1, result)
+    return [result]
 
 
 def main(argv: list[str] | None = None) -> int:

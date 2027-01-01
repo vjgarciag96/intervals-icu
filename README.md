@@ -34,7 +34,8 @@ COROS / Garmin / … ──activities, wellness──▶ Intervals.icu ──pla
 | `create_workout` | Plan a workout; Intervals.icu pushes it to your device |
 | `update_workout` | Move or change a planned workout |
 | `delete_workout` | Delete a planned workout |
-| `upload_activity` | Upload a recorded activity file (.fit, .tcx, .gpx, or .zip/.gz of one) |
+| `upload_activity` | Upload one recorded activity file (.fit, .tcx, .gpx, .gz, or a .zip of several) |
+| `upload_activities` | Upload many activity files or whole folders, in batches of 25 per call |
 
 ## Setup
 
@@ -74,7 +75,7 @@ intervals activities --from 2027-01-01
 intervals fitness
 intervals calendar
 intervals create --date 2027-01-05 --sport Run --name "Easy" --description "- 45m Z2"
-intervals upload export/*.fit           # backfill history; files already uploaded are skipped
+intervals upload coros-export/          # backfill history from files or folders; known files are skipped
 ```
 
 ## Library
