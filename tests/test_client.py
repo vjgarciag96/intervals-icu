@@ -269,3 +269,13 @@ def test_cli_upload_searches_folders(tmp_path):
 
     assert [r["created"] for r in results] == [True, True]
     assert len(api.requests) == 2
+
+
+def test_cli_upload_passes_activity_options_for_a_single_file(tmp_path):
+    client, api = make_client({UPLOAD: (201, {"activities": [{"id": "i1"}]})})
+    args = build_parser().parse_args(["upload", str(fit_file(tmp_path)), "--name", "Long run"])
+
+    results = run(args, client)
+
+    assert api.requests[0].url.params["name"] == "Long run"
+    assert results[0]["activity_ids"] == ["i1"]

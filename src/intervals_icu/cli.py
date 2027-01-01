@@ -7,7 +7,7 @@ import json
 import sys
 from datetime import timedelta
 
-from intervals_icu.client import SPORTS, IntervalsClient, IntervalsError, today
+from intervals_icu.client import SPORTS, IntervalsClient, IntervalsError, activity_files, today
 
 
 def _add_range(p: argparse.ArgumentParser, back: int, ahead: int) -> None:
@@ -91,9 +91,15 @@ def _upload(args: argparse.Namespace, client: IntervalsClient) -> list[dict[str,
             "created" if result["created"] else "already uploaded")
         print(f"[{n}/{total}] {result['file']}: {status}", file=sys.stderr)
 
-    return client.upload_activities(args.files, on_result=progress, name=args.name,
-                                    description=args.description,
-                                    external_id=args.external_id)["results"]
+    options = {"name": args.name, "description": args.description, "external_id": args.external_id}
+    if not any(options.values()):
+        return client.upload_activities(args.files, on_result=progress)["results"]
+    files = activity_files(args.files)
+    if len(files) != 1:
+        raise IntervalsError("--name, --description and --external-id apply to a single file.")
+    result = client.upload_activity(files[0], **options)
+    progress(1, 1, result)
+    return [result]
 
 
 def main(argv: list[str] | None = None) -> int:

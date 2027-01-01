@@ -202,29 +202,21 @@ class IntervalsClient:
         *,
         limit: int | None = None,
         on_result: Callable[[int, int, dict[str, Any]], None] | None = None,
-        name: str | None = None,
-        description: str | None = None,
-        external_id: str | None = None,
     ) -> dict[str, Any]:
         """Upload activity files one request at a time; folders are searched for them.
 
         A file that fails gets an `error` result and the rest still upload. With `limit`,
         only that many files are tried and the others come back in `remaining`, to pass
         to the next call. `on_result(n, total, result)` is called after each file.
-        name, description and external_id describe one activity, so they need exactly
-        one file.
         """
         files = activity_files(paths)
         if not files:
             raise IntervalsError(f"No activity files ({', '.join(ACTIVITY_SUFFIXES)}) found.")
-        if len(files) > 1 and (name or description or external_id):
-            raise IntervalsError("name, description and external_id apply to a single file.")
         batch = files if limit is None else files[:limit]
         results: list[dict[str, Any]] = []
         for n, path in enumerate(batch, 1):
             try:
-                result = self.upload_activity(path, name=name, description=description,
-                                              external_id=external_id)
+                result = self.upload_activity(path)
             except IntervalsError as e:
                 result = {"file": str(path), "error": str(e)}
             if on_result:
