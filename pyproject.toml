@@ -1,5 +1,5 @@
 [project]
-name = "intervals-icu"
+name = "intervals-icu-tools"
 version = "0.1.0"
 description = "Read your training and plan workouts on Intervals.icu (and your COROS, Garmin, Suunto, Wahoo… watch) from any AI assistant: MCP server, CLI and Python library."
 readme = "README.md"
@@ -22,8 +22,8 @@ Issues = "https://github.com/vjgarciag96/intervals-icu/issues"
 dev = ["pytest>=8"]
 
 [project.scripts]
-# The MCP server is named after the package, so `uvx intervals-icu` runs it.
-intervals-icu = "intervals_icu.mcp_server:main"
+# The MCP server is named after the package, so `uvx intervals-icu-tools` runs it.
+intervals-icu-tools = "intervals_icu.mcp_server:main"
 intervals = "intervals_icu.cli:main"
 
 [build-system]

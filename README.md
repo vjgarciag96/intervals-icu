@@ -9,7 +9,7 @@ Intervals.icu acts as a proxy: it already connects to COROS, Garmin, Suunto, Wah
 and others, so this works with any of them without talking to those platforms
 directly. One library, two front-ends:
 
-- `intervals-icu` — MCP server over stdio. This is how an AI assistant (Claude,
+- `intervals-icu-tools` — MCP server over stdio. This is how an AI assistant (Claude,
   ChatGPT, Cursor or any other MCP client) reaches your data: the tools, their
   descriptions and the server instructions carry the units, form ranges, workout
   syntax and the "agree the plan before writing" rule.
@@ -19,7 +19,7 @@ directly. One library, two front-ends:
 COROS / Garmin / … ──activities, wellness──▶ Intervals.icu ──planned workouts──▶ COROS / Garmin / … ──▶ watch
                           ▲
                 intervals_icu.client
-                  ├── mcp_server.py  (intervals-icu)
+                  ├── mcp_server.py  (intervals-icu-tools)
                   └── cli.py         (intervals)
 ```
 
@@ -49,7 +49,7 @@ COROS / Garmin / … ──activities, wellness──▶ Intervals.icu ──pla
      "mcpServers": {
        "intervals-icu": {
          "command": "uvx",
-         "args": ["intervals-icu"],
+         "args": ["intervals-icu-tools"],
          "env": { "INTERVALS_API_KEY": "..." }
        }
      }
@@ -59,7 +59,7 @@ COROS / Garmin / … ──activities, wellness──▶ Intervals.icu ──pla
    Or, in Claude Code:
 
    ```bash
-   claude mcp add intervals-icu --env INTERVALS_API_KEY=... -- uvx intervals-icu
+   claude mcp add intervals-icu --env INTERVALS_API_KEY=... -- uvx intervals-icu-tools
    ```
 
 `INTERVALS_ATHLETE_ID` is optional and defaults to the key's owner.
@@ -67,12 +67,27 @@ COROS / Garmin / … ──activities, wellness──▶ Intervals.icu ──pla
 ## CLI
 
 ```bash
-uv tool install intervals-icu     # or: pip install intervals-icu
+uv tool install intervals-icu-tools     # or: pip install intervals-icu-tools
 export INTERVALS_API_KEY=...
 intervals activities --from 2027-01-01
 intervals fitness
 intervals calendar
 intervals create --date 2027-01-05 --sport Run --name "Easy" --description "- 45m Z2"
+```
+
+## Library
+
+```bash
+pip install intervals-icu-tools
+```
+
+```python
+from intervals_icu import IntervalsClient
+
+with IntervalsClient() as client:          # reads INTERVALS_API_KEY
+    for day in client.wellness("2027-01-01", "2027-01-07"):
+        print(day["id"], day.get("hrv"), day.get("restingHR"))
+    client.create_workout("2027-01-09", "Run", "Easy", "- 45m Z2")
 ```
 
 ## Development
