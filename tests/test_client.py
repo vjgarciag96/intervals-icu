@@ -189,3 +189,38 @@ def test_cli_upload_refuses_per_activity_options_for_several_files(tmp_path):
 def test_cli_upload_exits_with_failure_when_a_file_fails(tmp_path, monkeypatch):
     monkeypatch.setenv("INTERVALS_API_KEY", "secret")
     assert main(["upload", str(tmp_path / "missing.fit")]) == 1
+
+
+def test_network_failure_is_raised_as_intervals_error():
+    def api(request):
+        raise httpx.ReadTimeout("timed out", request=request)
+    client = IntervalsClient("secret", transport=httpx.MockTransport(api))
+
+    with pytest.raises(IntervalsError, match="ReadTimeout"):
+        client.activities("2027-01-01", "2027-01-07")
+
+
+def test_unreadable_file_is_raised_as_intervals_error(tmp_path, monkeypatch):
+    client, api = make_client({})
+    path = fit_file(tmp_path)
+    monkeypatch.setattr(type(path), "open", lambda *a, **k: (_ for _ in ()).throw(
+        PermissionError(13, "Permission denied")))
+
+    with pytest.raises(IntervalsError, match="Cannot read .*Permission denied"):
+        client.upload_activity(path)
+    assert api.requests == []
+
+
+def test_cli_upload_keeps_going_past_a_network_failure(tmp_path):
+    def api(request):
+        if b"first.fit" in request.content:
+            raise httpx.ConnectError("connection refused", request=request)
+        return httpx.Response(201, json={"activities": [{"id": "i2"}]})
+    client = IntervalsClient("secret", transport=httpx.MockTransport(api))
+    args = build_parser().parse_args(
+        ["upload", str(fit_file(tmp_path, "first.fit")), str(fit_file(tmp_path, "second.fit"))])
+
+    results = run(args, client)
+
+    assert "ConnectError" in results[0]["error"]
+    assert results[1]["activity_ids"] == ["i2"]

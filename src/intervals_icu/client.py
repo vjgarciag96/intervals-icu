@@ -89,7 +89,10 @@ class IntervalsClient:
     # -- plumbing -----------------------------------------------------------
 
     def _send(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
-        resp = self._http.request(method, path, **kwargs)
+        try:
+            resp = self._http.request(method, path, **kwargs)
+        except httpx.TransportError as e:  # timeouts, refused or dropped connections
+            raise IntervalsError(f"{method} {path} → {type(e).__name__}: {e}") from e
         if resp.status_code >= 400:
             raise IntervalsError(f"{method} {path} → {resp.status_code}: {resp.text[:300]}")
         return resp
@@ -173,7 +176,11 @@ class IntervalsClient:
             raise IntervalsError(f"No such file: {path}")
         params = {k: v for k, v in (("name", name), ("description", description),
                                     ("external_id", external_id)) if v is not None}
-        with path.open("rb") as f:
+        try:
+            f = path.open("rb")
+        except OSError as e:
+            raise IntervalsError(f"Cannot read {path}: {e.strerror or e}") from e
+        with f:
             resp = self._send(
                 "POST", f"{self._athlete}/activities",
                 params=params, files={"file": (path.name, f)}, timeout=UPLOAD_TIMEOUT,
