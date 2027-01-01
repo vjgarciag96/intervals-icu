@@ -1,5 +1,7 @@
 # intervals-icu
 
+[![Tests](https://github.com/vjgarciag96/intervals-icu/actions/workflows/tests.yml/badge.svg)](https://github.com/vjgarciag96/intervals-icu/actions/workflows/tests.yml)
+
 Read your training from Intervals.icu and plan workouts that Intervals.icu pushes to
 your watch or bike computer. Intervals.icu acts as a proxy: it already connects to
 COROS, Garmin, Suunto, Wahoo and others, so this works with any of them without
