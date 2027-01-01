@@ -118,15 +118,30 @@ def delete_workout(event_id: str) -> dict[str, str]:
     return {"deleted": event_id}
 
 
+UPLOAD_BATCH = 25  # files per upload_activities call, so one call stays well inside client timeouts
+
+
 @mcp.tool(annotations=WRITE)
 def upload_activity(
     path: str, name: str | None = None, description: str | None = None
 ) -> dict[str, Any]:
-    """Upload a recorded activity file from this machine (.fit, .tcx, .gpx, or a .zip/.gz of one),
-    e.g. history exported from a device platform. path is a local file path.
-    created is false when Intervals.icu already had the file; activity_ids lists what it holds
-    (several for a multisport file). For many files, suggest the `intervals upload` CLI instead."""
+    """Upload one recorded activity file from this machine: .fit, .tcx or .gpx, a .gz of one,
+    or a .zip of several (keep zips to about 20 activities; large ones are rejected).
+    path is a local file path. created is false when Intervals.icu already had the file;
+    activity_ids lists what it holds. For many files use upload_activities."""
     return client().upload_activity(path, name=name, description=description)
+
+
+@mcp.tool(annotations=WRITE, description=(
+    "Upload many recorded activity files from this machine, e.g. history exported from a device "
+    "platform. paths are local files or folders; folders are searched for .fit, .tcx, .gpx, .gz "
+    f"and .zip files. Each call uploads at most {UPLOAD_BATCH} files, one at a time, and returns a "
+    "result per file (created, already uploaded, or error) plus `remaining`: the paths not tried "
+    "yet. Call again with `remaining` until it is empty. Files Intervals.icu already has are "
+    "reported with created false and never duplicated, so repeating a call is safe."
+))
+def upload_activities(paths: list[str]) -> dict[str, Any]:
+    return client().upload_activities(paths, limit=UPLOAD_BATCH)
 
 
 def main() -> None:

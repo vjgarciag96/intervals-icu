@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Iterable
 
 import httpx
 
@@ -23,6 +23,9 @@ BASE_URL = "https://intervals.icu/api/v1"
 
 # Seconds; Intervals.icu parses the file before answering, which can take a while.
 UPLOAD_TIMEOUT = 120.0
+
+# Files Intervals.icu imports as activities. A .zip may hold several activity files.
+ACTIVITY_SUFFIXES = (".fit", ".tcx", ".gpx", ".zip", ".gz")
 
 # Sport types Intervals.icu accepts for planned workouts (subset that matters here).
 SPORTS = ("Run", "Ride", "Swim", "WeightTraining", "Walk", "Hike", "VirtualRide", "VirtualRun", "Workout")
@@ -165,11 +168,12 @@ class IntervalsClient:
         description: str | None = None,
         external_id: str | None = None,
     ) -> dict[str, Any]:
-        """Upload a recorded activity file (.fit, .tcx, .gpx, or a .zip/.gz of one).
+        """Upload a recorded activity file: .fit, .tcx or .gpx, a .gz of one, or a .zip
+        of several (Intervals.icu imports every activity file in it, but rejects large zips).
 
         Intervals.icu de-dupes by a hash of the file, so uploading the same file twice
-        is safe: `created` is False and no new activity appears. A multisport file
-        becomes several activities, hence a list of ids.
+        is safe: `created` is False and no new activity appears. A multisport file or a
+        zip becomes several activities, hence a list of ids.
         """
         path = Path(path)
         if not path.is_file():
@@ -191,6 +195,42 @@ class IntervalsClient:
             "created": resp.status_code == 201,
             "activity_ids": [a["id"] for a in data.get("activities") or [] if a.get("id")],
         }
+
+    def upload_activities(
+        self,
+        paths: Iterable[str | Path],
+        *,
+        limit: int | None = None,
+        on_result: Callable[[int, int, dict[str, Any]], None] | None = None,
+        name: str | None = None,
+        description: str | None = None,
+        external_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Upload activity files one request at a time; folders are searched for them.
+
+        A file that fails gets an `error` result and the rest still upload. With `limit`,
+        only that many files are tried and the others come back in `remaining`, to pass
+        to the next call. `on_result(n, total, result)` is called after each file.
+        name, description and external_id describe one activity, so they need exactly
+        one file.
+        """
+        files = activity_files(paths)
+        if not files:
+            raise IntervalsError(f"No activity files ({', '.join(ACTIVITY_SUFFIXES)}) found.")
+        if len(files) > 1 and (name or description or external_id):
+            raise IntervalsError("name, description and external_id apply to a single file.")
+        batch = files if limit is None else files[:limit]
+        results: list[dict[str, Any]] = []
+        for n, path in enumerate(batch, 1):
+            try:
+                result = self.upload_activity(path, name=name, description=description,
+                                              external_id=external_id)
+            except IntervalsError as e:
+                result = {"file": str(path), "error": str(e)}
+            if on_result:
+                on_result(n, len(batch), result)
+            results.append(result)
+        return {"results": results, "remaining": [str(p) for p in files[len(batch):]]}
 
     def create_workout(
         self, day: date | str, sport: str, name: str, description: str
@@ -235,6 +275,22 @@ class IntervalsClient:
 
     def delete_workout(self, event_id: int | str) -> None:
         self._request("DELETE", f"{self._athlete}/events/{event_id}")
+
+
+def activity_files(paths: Iterable[str | Path]) -> list[Path]:
+    """Expand folders into the activity files under them, skipping hidden files such as
+    the ._ copies macOS leaves in unpacked archives. Other paths are kept as given, so a
+    missing file is reported when its upload fails rather than dropped."""
+    files: dict[Path, None] = {}
+    for path in map(Path, paths):
+        if path.is_dir():
+            found = (f for f in path.rglob("*") if f.is_file()
+                     and f.suffix.lower() in ACTIVITY_SUFFIXES
+                     and not any(part.startswith(".") for part in f.relative_to(path).parts))
+            files.update(dict.fromkeys(sorted(found)))
+        else:
+            files[path] = None
+    return list(files)
 
 
 def _check_sport(sport: str) -> None:

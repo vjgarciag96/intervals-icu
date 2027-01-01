@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from intervals_icu import IntervalsClient, IntervalsError
+from intervals_icu.client import activity_files
 from intervals_icu.cli import build_parser, main, run
 
 
@@ -224,3 +225,47 @@ def test_cli_upload_keeps_going_past_a_network_failure(tmp_path):
 
     assert "ConnectError" in results[0]["error"]
     assert results[1]["activity_ids"] == ["i2"]
+
+
+def test_activity_files_finds_activity_files_in_folders(tmp_path):
+    for name in ["2026/run.FIT", "2026/ride.gpx.gz", "2025/swim.tcx", "notes.txt",
+                 "2025/._run.fit", ".cache/old.fit"]:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes(b"x")
+
+    found = activity_files([tmp_path, "missing.fit"])
+
+    assert [str(p.relative_to(tmp_path)) for p in found[:-1]] == [
+        "2025/swim.tcx", "2026/ride.gpx.gz", "2026/run.FIT"]
+    assert str(found[-1]) == "missing.fit"
+
+
+def test_upload_activities_stops_at_limit_and_returns_the_rest(tmp_path):
+    client, api = make_client({UPLOAD: (201, {"activities": [{"id": "i1"}]})})
+    for name in ["a.fit", "b.fit", "c.fit"]:
+        fit_file(tmp_path, name)
+    seen = []
+
+    batch = client.upload_activities([tmp_path], limit=2, on_result=lambda n, total, r: seen.append((n, total)))
+
+    assert [r["file"] for r in batch["results"]] == [str(tmp_path / "a.fit"), str(tmp_path / "b.fit")]
+    assert batch["remaining"] == [str(tmp_path / "c.fit")]
+    assert seen == [(1, 2), (2, 2)]
+    assert len(api.requests) == 2
+
+
+def test_upload_activities_with_nothing_to_upload_fails(tmp_path):
+    client, _ = make_client({})
+    with pytest.raises(IntervalsError, match="No activity files"):
+        client.upload_activities([tmp_path])
+
+
+def test_cli_upload_searches_folders(tmp_path):
+    client, api = make_client({UPLOAD: (201, {"activities": [{"id": "i1"}]})})
+    fit_file(tmp_path, "a.fit")
+    fit_file(tmp_path, "b.fit")
+
+    results = run(build_parser().parse_args(["upload", str(tmp_path)]), client)
+
+    assert [r["created"] for r in results] == [True, True]
+    assert len(api.requests) == 2
