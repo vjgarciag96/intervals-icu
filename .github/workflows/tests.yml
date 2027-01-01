@@ -22,5 +22,5 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: pyproject.toml
-      - run: pip install -e '.[mcp,dev]'
+      - run: pip install -e '.[dev]'
       - run: pytest -v

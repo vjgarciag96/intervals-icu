@@ -1,19 +1,30 @@
 [project]
 name = "intervals-icu"
 version = "0.1.0"
-description = "Read training data from and plan workouts on Intervals.icu (synced to your watch via its COROS, Garmin, Suunto, Wahoo… connection), as a library, CLI and MCP server."
+description = "Read your training and plan workouts on Intervals.icu (and your COROS, Garmin, Suunto, Wahoo… watch) from any AI assistant: MCP server, CLI and Python library."
+readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
-dependencies = ["httpx>=0.27"]
+dependencies = ["httpx>=0.27", "mcp>=2.4,<3"]
+keywords = ["intervals.icu", "mcp", "training", "coros", "garmin", "running", "cycling"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+]
+
+[project.urls]
+Homepage = "https://github.com/vjgarciag96/intervals-icu"
+Issues = "https://github.com/vjgarciag96/intervals-icu/issues"
 
 [project.optional-dependencies]
-mcp = ["mcp>=2.4,<3"]
 dev = ["pytest>=8"]
 
 [project.scripts]
+# The MCP server is named after the package, so `uvx intervals-icu` runs it.
+intervals-icu = "intervals_icu.mcp_server:main"
 intervals = "intervals_icu.cli:main"
-intervals-mcp = "intervals_icu.mcp_server:main"
 
 [build-system]
 requires = ["hatchling"]
